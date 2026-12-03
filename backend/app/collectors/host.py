@@ -139,8 +139,15 @@ class HostCollector:
         used_mem = max(0, int(vm.total - vm.available))
         mem_percent = round((used_mem / vm.total) * 100.0, 1) if vm.total > 0 else 0.0
 
-        sm = psutil.swap_memory()
-        swap_percent = round(float(sm.percent), 1) if sm.total > 0 else 0.0
+        try:
+            sm = psutil.swap_memory()
+            swap_total = int(sm.total)
+            swap_used = int(sm.used)
+            swap_percent = round(float(sm.percent), 1) if sm.total > 0 else 0.0
+        except (RuntimeError, OSError):
+            swap_total = 0
+            swap_used = 0
+            swap_percent = 0.0
 
         return HostMetrics(
             cpu=CpuMetrics(
@@ -157,8 +164,8 @@ class HostCollector:
                 percent=mem_percent,
             ),
             swap=SwapMetrics(
-                total_bytes=int(sm.total),
-                used_bytes=int(sm.used),
+                total_bytes=swap_total,
+                used_bytes=swap_used,
                 percent=swap_percent,
             ),
             uptime_seconds=read_host_uptime(self.proc_path),
