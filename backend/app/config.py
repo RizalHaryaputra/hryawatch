@@ -54,10 +54,15 @@ class Settings:
     docker_base_url: str
     telegram_bot_token: str
     telegram_chat_id: str
-    alert_ram_threshold: float
-    alert_cooldown_seconds: int
-    alert_ignore_containers: frozenset[str]
-    static_dir: Path
+    alert_ram_threshold: float = 90.0
+    alert_cpu_temp_threshold: float = 80.0
+    alert_nas_threshold: float = 85.0
+    alert_cooldown_seconds: int = 300
+    alert_ignore_containers: frozenset[str] = frozenset()
+    alert_daily_digest_enabled: bool = True
+    alert_daily_digest_hour: int = 8
+    alert_tz_offset_hours: int = 7
+    static_dir: Path = Path("static")
 
     @property
     def telegram_enabled(self) -> bool:
@@ -84,7 +89,12 @@ def load_settings() -> Settings:
         telegram_bot_token=os.getenv("TELEGRAM_BOT_TOKEN", "").strip(),
         telegram_chat_id=os.getenv("TELEGRAM_CHAT_ID", "").strip(),
         alert_ram_threshold=_parse_float(os.getenv("ALERT_RAM_THRESHOLD"), 90.0, minimum=1.0),
+        alert_cpu_temp_threshold=_parse_float(os.getenv("ALERT_CPU_TEMP_THRESHOLD"), 80.0, minimum=30.0),
+        alert_nas_threshold=_parse_float(os.getenv("ALERT_NAS_THRESHOLD"), 85.0, minimum=1.0),
         alert_cooldown_seconds=_parse_int(os.getenv("ALERT_COOLDOWN_SECONDS"), 300, minimum=30),
         alert_ignore_containers=_parse_csv_set(os.getenv("ALERT_IGNORE_CONTAINERS")),
+        alert_daily_digest_enabled=_parse_bool(os.getenv("ALERT_DAILY_DIGEST_ENABLED"), default=True),
+        alert_daily_digest_hour=min(23, _parse_int(os.getenv("ALERT_DAILY_DIGEST_HOUR"), 8, minimum=0)),
+        alert_tz_offset_hours=max(-12, min(14, int(os.getenv("ALERT_TZ_OFFSET_HOURS", "7") or "7"))),
         static_dir=Path(static_env) if static_env else default_static,
     )
