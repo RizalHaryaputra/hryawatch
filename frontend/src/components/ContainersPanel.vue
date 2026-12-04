@@ -65,7 +65,7 @@ function containerRamPercent(container) {
   >
     <div class="flex flex-col gap-3 border-b border-[#2B3139] pb-4 lg:flex-row lg:items-end lg:justify-between">
       <div>
-        <p class="tabular-nums-mono text-xs text-[#95A0AF]">03 / Container runtime</p>
+        <p class="tabular-nums-mono text-xs text-[#95A0AF]">05 / Container runtime</p>
         <div class="mt-0.5 flex flex-wrap items-baseline gap-3">
           <h2 id="docker-containers-heading" class="text-base font-semibold text-[#F2F4F7]">
             Docker containers

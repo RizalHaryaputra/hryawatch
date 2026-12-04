@@ -3,8 +3,10 @@ import { onMounted, watch } from 'vue'
 import ComputeMemoryPanel from './components/ComputeMemoryPanel.vue'
 import ContainersPanel from './components/ContainersPanel.vue'
 import HeaderBar from './components/HeaderBar.vue'
+import HostNetworkPanel from './components/HostNetworkPanel.vue'
 import LoginView from './components/LoginView.vue'
 import StoragePanel from './components/StoragePanel.vue'
+import TopProcessesPanel from './components/TopProcessesPanel.vue'
 import { useAuth } from './composables/useAuth'
 import { useMetrics } from './composables/useMetrics'
 
@@ -117,6 +119,21 @@ async function onLogout() {
           </div>
           <div class="min-w-0 lg:col-span-5">
             <StoragePanel :storage="snapshot.storage" class="h-full" />
+          </div>
+        </div>
+
+        <div
+          v-if="snapshot.host.network || (snapshot.host.top_processes && snapshot.host.top_processes.length > 0)"
+          class="grid grid-cols-1 gap-5 lg:grid-cols-12"
+        >
+          <div v-if="snapshot.host.network" class="min-w-0 lg:col-span-5">
+            <HostNetworkPanel :network="snapshot.host.network" />
+          </div>
+          <div
+            v-if="snapshot.host.top_processes && snapshot.host.top_processes.length > 0"
+            :class="['min-w-0', snapshot.host.network ? 'lg:col-span-7' : 'lg:col-span-12']"
+          >
+            <TopProcessesPanel :processes="snapshot.host.top_processes" />
           </div>
         </div>
 
