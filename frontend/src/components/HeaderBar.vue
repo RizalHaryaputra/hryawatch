@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { formatClockTime, formatDuration } from '../utils/formatters'
+import BrandMark from './BrandMark.vue'
 
 const props = defineProps({
   hostname: { type: String, default: 'hryalabs' },
@@ -25,10 +26,13 @@ const statusMeta = computed(() => {
 <template>
   <header class="border-b border-[#2B3139] bg-[#14171B]">
     <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4 py-3 sm:px-6">
-      <div class="flex min-w-0 items-baseline gap-2.5">
-        <h1 class="fluid-title font-semibold tracking-tight text-[#F2F4F7]">hryawatch</h1>
-        <span class="text-[#6B7583]" aria-hidden="true">/</span>
-        <span class="tabular-nums-mono truncate text-sm text-[#B4BDC9]">{{ hostname }}</span>
+      <div class="flex min-w-0 items-center gap-2.5">
+        <BrandMark :size="28" />
+        <div class="flex min-w-0 items-baseline gap-2.5">
+          <h1 class="fluid-title font-semibold tracking-tight text-[#F2F4F7]">hryawatch</h1>
+          <span class="text-[#6B7583]" aria-hidden="true">/</span>
+          <span class="tabular-nums-mono truncate text-sm text-[#B4BDC9]">{{ hostname }}</span>
+        </div>
       </div>
 
       <div class="flex flex-wrap items-center gap-2 sm:gap-3">
