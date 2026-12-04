@@ -1,0 +1,37 @@
+services:
+  hryawatch:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: hryawatch
+    restart: unless-stopped
+    expose:
+      - "8000"
+    environment:
+      SERVER_NAME: ${SERVER_NAME:-hryalabs}
+      ADMIN_USER: ${ADMIN_USER:-admin}
+      ADMIN_PASS: ${ADMIN_PASS:?Set ADMIN_PASS in Coolify environment variables}
+      SESSION_SECRET: ${SESSION_SECRET:-}
+      COOKIE_SECURE: ${COOKIE_SECURE:-true}
+      POLL_INTERVAL_SECONDS: ${POLL_INTERVAL_SECONDS:-3}
+      HOST_PROC_PATH: /host/proc
+      HOST_SYS_PATH: /host/sys
+      NAS_MOUNT_PATH: /mnt/nas
+      NAS_HOST_LABEL: ${NAS_HOST_LABEL:-/srv/nas}
+      DOCKER_BASE_URL: unix:///var/run/docker.sock
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      TELEGRAM_CHAT_ID: ${TELEGRAM_CHAT_ID:-}
+      ALERT_RAM_THRESHOLD: ${ALERT_RAM_THRESHOLD:-90}
+      ALERT_COOLDOWN_SECONDS: ${ALERT_COOLDOWN_SECONDS:-300}
+      ALERT_IGNORE_CONTAINERS: ${ALERT_IGNORE_CONTAINERS:-}
+    volumes:
+      - /proc:/host/proc:ro
+      - /sys:/host/sys:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /srv/nas:/mnt/nas:ro
+    deploy:
+      resources:
+        limits:
+          memory: 128M
+        reservations:
+          memory: 64M
