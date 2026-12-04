@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import mimetypes
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
+
+mimetypes.add_type("application/manifest+json", ".webmanifest")
 
 from app.collectors.docker_stats import DockerCollector
 from app.collectors.host import HostCollector
@@ -81,7 +84,12 @@ def create_app(settings: Settings | None = None, start_poller: bool = True) -> F
             resolved_root = static_dir.resolve()
             candidate = (static_dir / full_path).resolve()
             if full_path and candidate.is_file() and resolved_root in candidate.parents:
-                return FileResponse(candidate)
+                headers = (
+                    {"Cache-Control": "no-cache"}
+                    if candidate.name in {"sw.js", "manifest.webmanifest"}
+                    else None
+                )
+                return FileResponse(candidate, headers=headers)
             if index_file.is_file():
                 return FileResponse(index_file)
 
