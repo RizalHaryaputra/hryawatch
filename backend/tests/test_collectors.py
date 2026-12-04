@@ -4,8 +4,14 @@ from pathlib import Path
 from unittest.mock import MagicMock
 
 from app.collectors.docker_stats import DockerCollector, compute_memory_bytes, parse_docker_timestamp
-from app.collectors.host import read_cpu_temperature, read_host_uptime, read_load_average
-from app.collectors.storage import StorageCollector, is_path_mounted
+from app.collectors.host import (
+    read_cpu_temperature,
+    read_host_uptime,
+    read_load_average,
+    read_proc_net_dev,
+    read_top_processes,
+)
+from app.collectors.storage import StorageCollector, is_path_mounted, read_drive_temperatures
 
 
 def test_read_cpu_temperature_prefers_coretemp_hwmon(tmp_path: Path) -> None:
@@ -145,3 +151,46 @@ def test_docker_collector_collects_and_sorts_containers() -> None:
     assert result.containers[0].memory_bytes == 60_000_000
     assert result.containers[1].name == "backup-job"
     assert result.containers[1].memory_bytes is None
+
+
+def test_read_proc_net_dev_filters_virtual_interfaces(tmp_path: Path) -> None:
+    net_dir = tmp_path / "net"
+    net_dir.mkdir(parents=True)
+    (net_dir / "dev").write_text(
+        "Inter-|   Receive                                                |  Transmit\n"
+        " face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop fifo colls carrier compressed\n"
+        "    lo: 100000 100 0 0 0 0 0 0 100000 100 0 0 0 0 0 0\n"
+        "docker0: 50000 50 0 0 0 0 0 0 25000 25 0 0 0 0 0 0\n"
+        "veth12ab: 40000 40 0 0 0 0 0 0 20000 20 0 0 0 0 0 0\n"
+        "enp2s0: 9876543 1200 0 0 0 0 0 0 1234567 900 0 0 0 0 0 0\n"
+    )
+
+    counters = read_proc_net_dev(str(tmp_path))
+    assert list(counters.keys()) == ["enp2s0"]
+    assert counters["enp2s0"] == (9876543, 1234567)
+
+
+def test_read_drive_temperatures_reads_drivetemp_and_nvme(tmp_path: Path) -> None:
+    hwmon0 = tmp_path / "class" / "hwmon" / "hwmon0"
+    hwmon1 = tmp_path / "class" / "hwmon" / "hwmon1"
+    (hwmon0 / "device").mkdir(parents=True)
+    (hwmon1 / "device").mkdir(parents=True)
+
+    (hwmon0 / "name").write_text("coretemp\n")
+    (hwmon0 / "temp1_input").write_text("48000\n")
+
+    (hwmon1 / "name").write_text("drivetemp\n")
+    (hwmon1 / "device" / "model").write_text("ST1000LM048\n")
+    (hwmon1 / "temp1_input").write_text("36000\n")
+
+    temps = read_drive_temperatures(str(tmp_path))
+    assert len(temps) == 1
+    assert temps[0].label == "ST1000LM048"
+    assert temps[0].temperature_c == 36.0
+
+
+def test_read_top_processes_returns_sorted_subset() -> None:
+    procs = read_top_processes(limit=5)
+    assert 1 <= len(procs) <= 5
+    assert all(p.memory_bytes > 0 for p in procs)
+    assert procs == sorted(procs, key=lambda p: p.memory_bytes, reverse=True)

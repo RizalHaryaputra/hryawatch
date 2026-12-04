@@ -1,12 +1,13 @@
 <script setup>
 import { computed } from 'vue'
-import { formatBytes, formatDuration, thermalStatus } from '../utils/formatters'
+import { formatBytes, formatDuration, formatThroughput, thermalStatus } from '../utils/formatters'
 import ProgressBar from './ProgressBar.vue'
 import Sparkline from './Sparkline.vue'
 
 const props = defineProps({
   host: { type: Object, required: true },
   cpuHistory: { type: Array, default: () => [] },
+  memoryHistory: { type: Array, default: () => [] },
 })
 
 const thermal = computed(() => thermalStatus(props.host.cpu.temperature_c))
@@ -124,6 +125,8 @@ const ramStatusLabel = computed(() => {
           </div>
         </div>
 
+        <Sparkline :values="memoryHistory" title="RAM utilization, last 90s" stroke-color="#B4BDC9" />
+
         <div class="space-y-2 rounded-sm border border-[#2B3139] bg-[#14171A] p-3">
           <div class="flex items-baseline justify-between gap-2 text-xs">
             <span class="text-[#B4BDC9]">Swap space</span>
@@ -143,6 +146,65 @@ const ramStatusLabel = computed(() => {
             size="sm"
           />
         </div>
+      </div>
+    </div>
+
+    <div
+      v-if="host.network || (host.top_processes && host.top_processes.length > 0)"
+      class="mt-5 grid grid-cols-1 gap-4 border-t border-[#2B3139] pt-4 sm:grid-cols-2"
+    >
+      <div v-if="host.network" class="min-w-0 rounded-sm border border-[#2B3139] bg-[#14171A] p-3">
+        <div class="flex items-baseline justify-between gap-2 text-xs">
+          <span class="font-medium text-[#B4BDC9]">Host network</span>
+          <span class="tabular-nums-mono text-[#95A0AF]">
+            {{ host.network.interface || 'No NIC' }}
+          </span>
+        </div>
+        <dl class="mt-2.5 grid grid-cols-2 gap-3 text-xs">
+          <div>
+            <dt class="text-[#95A0AF]">Download (RX)</dt>
+            <dd class="tabular-nums-mono mt-0.5 text-sm font-semibold text-[#F2F4F7]">
+              {{ formatThroughput(host.network.rx_bytes_per_sec) }}
+            </dd>
+            <dd class="tabular-nums-mono mt-0.5 text-[11px] text-[#95A0AF]">
+              {{ formatBytes(host.network.rx_total_bytes) }} total
+            </dd>
+          </div>
+          <div>
+            <dt class="text-[#95A0AF]">Upload (TX)</dt>
+            <dd class="tabular-nums-mono mt-0.5 text-sm font-semibold text-[#F2F4F7]">
+              {{ formatThroughput(host.network.tx_bytes_per_sec) }}
+            </dd>
+            <dd class="tabular-nums-mono mt-0.5 text-[11px] text-[#95A0AF]">
+              {{ formatBytes(host.network.tx_total_bytes) }} total
+            </dd>
+          </div>
+        </dl>
+      </div>
+
+      <div
+        v-if="host.top_processes && host.top_processes.length > 0"
+        class="min-w-0 rounded-sm border border-[#2B3139] bg-[#14171A] p-3"
+      >
+        <div class="flex items-baseline justify-between gap-2 text-xs">
+          <span class="font-medium text-[#B4BDC9]">Top host processes</span>
+          <span class="tabular-nums-mono text-[#95A0AF]">By RSS</span>
+        </div>
+        <ul class="mt-2 space-y-1.5 text-xs" aria-label="Top 5 host processes by memory">
+          <li
+            v-for="proc in host.top_processes"
+            :key="proc.pid"
+            class="flex items-baseline justify-between gap-2"
+          >
+            <span class="min-w-0 truncate text-[#F2F4F7]">
+              {{ proc.name }}
+              <span class="tabular-nums-mono text-[#95A0AF]">({{ proc.pid }})</span>
+            </span>
+            <span class="tabular-nums-mono shrink-0 text-[#B4BDC9]">
+              {{ formatBytes(proc.memory_bytes) }}
+            </span>
+          </li>
+        </ul>
       </div>
     </div>
   </section>

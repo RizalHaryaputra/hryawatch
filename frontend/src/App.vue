@@ -25,6 +25,7 @@ const {
   status: streamStatus,
   errorMessage,
   cpuHistory,
+  memoryHistory,
   connect,
   disconnect,
 } = useMetrics(() => {
@@ -108,7 +109,11 @@ async function onLogout() {
       <template v-else>
         <div class="grid grid-cols-1 gap-5 lg:grid-cols-12">
           <div class="min-w-0 lg:col-span-7">
-            <ComputeMemoryPanel :host="snapshot.host" :cpu-history="cpuHistory" />
+            <ComputeMemoryPanel
+              :host="snapshot.host"
+              :cpu-history="cpuHistory"
+              :memory-history="memoryHistory"
+            />
           </div>
           <div class="min-w-0 lg:col-span-5">
             <StoragePanel :storage="snapshot.storage" class="h-full" />
