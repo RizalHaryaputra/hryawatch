@@ -24,7 +24,7 @@ const statusMeta = computed(() => {
 </script>
 
 <template>
-  <header class="border-b border-[#2B3139] bg-[#14171B]">
+  <header class="safe-area-top border-b border-[#2B3139] bg-[#14171B]">
     <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4 py-3 sm:px-6">
       <div class="flex min-w-0 items-center gap-2.5">
         <BrandMark :size="28" />

@@ -94,3 +94,22 @@ def test_basic_auth_fallback_and_sse_stream(tmp_path: Path) -> None:
                     break
             assert any(line == "event: metrics" for line in lines)
             assert any('"hostname":"hryalabs"' in line for line in lines)
+
+
+def test_pwa_manifest_and_service_worker_headers(tmp_path: Path) -> None:
+    static_dir = tmp_path / "static"
+    static_dir.mkdir(parents=True)
+    (static_dir / "manifest.webmanifest").write_text('{"name":"hryawatch"}', encoding="utf-8")
+    (static_dir / "sw.js").write_text("self.addEventListener('fetch', () => {});", encoding="utf-8")
+
+    app = create_app(_test_settings(tmp_path), start_poller=False)
+    with TestClient(app) as client:
+        manifest = client.get("/manifest.webmanifest")
+        assert manifest.status_code == 200
+        assert "application/manifest+json" in manifest.headers["content-type"]
+        assert manifest.headers.get("cache-control") == "no-cache"
+
+        sw = client.get("/sw.js")
+        assert sw.status_code == 200
+        assert sw.headers.get("cache-control") == "no-cache"
+

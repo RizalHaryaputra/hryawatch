@@ -122,7 +122,7 @@ async function onLogout() {
       </template>
     </main>
 
-    <footer class="border-t border-[#2B3139] bg-[#14171B] px-4 py-3 text-xs text-[#95A0AF] sm:px-6">
+    <footer class="safe-area-bottom border-t border-[#2B3139] bg-[#14171B] px-4 py-3 text-xs text-[#95A0AF] sm:px-6">
       <div class="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2">
         <span>
           Signed in as <span class="tabular-nums-mono text-[#B4BDC9]">{{ username }}</span>
