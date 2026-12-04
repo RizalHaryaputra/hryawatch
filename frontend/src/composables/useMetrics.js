@@ -5,6 +5,7 @@ export function useMetrics(onUnauthorized) {
   const status = ref('idle')
   const errorMessage = ref('')
   const cpuHistory = ref([])
+  const memoryHistory = ref([])
 
   let eventSource = null
   let reconnectTimer = null
@@ -28,8 +29,12 @@ export function useMetrics(onUnauthorized) {
     snapshot.value = data
     if (Array.isArray(data.history) && data.history.length > 0) {
       cpuHistory.value = data.history.map((point) => point.cpu_percent)
+      memoryHistory.value = data.history.map((point) => point.memory_percent)
     } else if (data?.host?.cpu) {
       cpuHistory.value = [...cpuHistory.value.slice(-29), data.host.cpu.percent]
+      if (data?.host?.memory) {
+        memoryHistory.value = [...memoryHistory.value.slice(-29), data.host.memory.percent]
+      }
     }
     status.value = 'connected'
     errorMessage.value = ''
@@ -106,6 +111,7 @@ export function useMetrics(onUnauthorized) {
     status.value = 'idle'
     snapshot.value = null
     cpuHistory.value = []
+    memoryHistory.value = []
     errorMessage.value = ''
   }
 
@@ -118,6 +124,7 @@ export function useMetrics(onUnauthorized) {
     status,
     errorMessage,
     cpuHistory,
+    memoryHistory,
     connect,
     disconnect,
     fetchOnce,

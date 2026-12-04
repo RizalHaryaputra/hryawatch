@@ -6,10 +6,19 @@ from pathlib import Path
 
 import psutil
 
-from app.models import CpuMetrics, HostMetrics, LoadAverage, MemoryMetrics, SwapMetrics
+from app.models import (
+    CpuMetrics,
+    HostMetrics,
+    LoadAverage,
+    MemoryMetrics,
+    NetworkMetrics,
+    ProcessInfo,
+    SwapMetrics,
+)
 
 PREFERRED_HWMON_NAMES = ("coretemp", "k10temp", "zenpower", "cpu_thermal", "acpitz")
 PREFERRED_THERMAL_TYPES = ("x86_pkg_temp", "coretemp", "cpu-thermal", "acpitz")
+IGNORED_NET_PREFIXES = ("lo", "veth", "docker", "br-", "virbr", "tun", "tap", "wg")
 
 
 def _read_text(path: Path) -> str | None:
@@ -117,6 +126,66 @@ def read_load_average(proc_path: str) -> LoadAverage:
         return LoadAverage(**{"1m": 0.0, "5m": 0.0, "15m": 0.0})
 
 
+def _is_physical_interface(name: str) -> bool:
+    if name == "lo":
+        return False
+    return not name.startswith(IGNORED_NET_PREFIXES)
+
+
+def read_proc_net_dev(proc_path: str) -> dict[str, tuple[int, int]]:
+    """Parse /host/proc/net/dev into {iface: (rx_bytes, tx_bytes)} for physical NICs."""
+    net_file = Path(proc_path) / "net" / "dev"
+    raw = _read_text(net_file)
+    if not raw:
+        return {}
+
+    counters: dict[str, tuple[int, int]] = {}
+    for line in raw.splitlines()[2:]:
+        if ":" not in line:
+            continue
+        iface_part, stats_part = line.split(":", 1)
+        iface = iface_part.strip()
+        if not iface or not _is_physical_interface(iface):
+            continue
+        fields = stats_part.split()
+        if len(fields) < 9:
+            continue
+        try:
+            rx_bytes = int(fields[0])
+            tx_bytes = int(fields[8])
+            counters[iface] = (rx_bytes, tx_bytes)
+        except ValueError:
+            continue
+    return counters
+
+
+def read_top_processes(limit: int = 5) -> list[ProcessInfo]:
+    """Read top host processes by RSS memory using psutil (bound to /host/proc)."""
+    entries: list[ProcessInfo] = []
+    for proc in psutil.process_iter(["pid", "name", "memory_info", "memory_percent"]):
+        try:
+            info = proc.info
+            mem_info = info.get("memory_info")
+            if mem_info is None:
+                continue
+            rss = int(mem_info.rss)
+            if rss <= 0:
+                continue
+            entries.append(
+                ProcessInfo(
+                    pid=int(info["pid"]),
+                    name=str(info.get("name") or "unknown"),
+                    memory_bytes=rss,
+                    memory_percent=round(float(info.get("memory_percent") or 0.0), 1),
+                )
+            )
+        except (psutil.NoSuchProcess, psutil.AccessDenied, psutil.ZombieProcess, OSError):
+            continue
+
+    entries.sort(key=lambda item: item.memory_bytes, reverse=True)
+    return entries[:limit]
+
+
 class HostCollector:
     def __init__(self, proc_path: str, sys_path: str) -> None:
         self.proc_path = proc_path
@@ -124,10 +193,48 @@ class HostCollector:
         self._configure_procfs()
         # Prime psutil's non-blocking CPU delta counter.
         psutil.cpu_percent(interval=None)
+        self._last_net_sample: tuple[float, int, int] | None = None
 
     def _configure_procfs(self) -> None:
         if os.name == "posix" and (Path(self.proc_path) / "stat").is_file():
             psutil.PROCFS_PATH = self.proc_path
+
+    def _collect_network(self) -> NetworkMetrics:
+        counters = read_proc_net_dev(self.proc_path)
+        if not counters and os.name != "posix":
+            try:
+                for iface, stats in psutil.net_io_counters(pernic=True).items():
+                    if "loopback" in iface.lower():
+                        continue
+                    counters[iface] = (int(stats.bytes_recv), int(stats.bytes_sent))
+            except OSError:
+                pass
+
+        if not counters:
+            return NetworkMetrics()
+
+        primary_iface = max(counters.items(), key=lambda item: item[1][0] + item[1][1])[0]
+        total_rx = sum(vals[0] for vals in counters.values())
+        total_tx = sum(vals[1] for vals in counters.values())
+
+        now = time.monotonic()
+        rx_rate = 0.0
+        tx_rate = 0.0
+        if self._last_net_sample is not None:
+            prev_ts, prev_rx, prev_tx = self._last_net_sample
+            elapsed = now - prev_ts
+            if elapsed > 0.1 and total_rx >= prev_rx and total_tx >= prev_tx:
+                rx_rate = round((total_rx - prev_rx) / elapsed, 1)
+                tx_rate = round((total_tx - prev_tx) / elapsed, 1)
+
+        self._last_net_sample = (now, total_rx, total_tx)
+        return NetworkMetrics(
+            interface=primary_iface,
+            rx_bytes_per_sec=rx_rate,
+            tx_bytes_per_sec=tx_rate,
+            rx_total_bytes=total_rx,
+            tx_total_bytes=total_tx,
+        )
 
     def collect(self) -> HostMetrics:
         cpu_percent = round(float(psutil.cpu_percent(interval=None)), 1)
@@ -169,4 +276,6 @@ class HostCollector:
                 percent=swap_percent,
             ),
             uptime_seconds=read_host_uptime(self.proc_path),
+            network=self._collect_network(),
+            top_processes=read_top_processes(limit=5),
         )

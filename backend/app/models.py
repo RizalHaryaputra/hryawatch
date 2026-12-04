@@ -32,11 +32,41 @@ class SwapMetrics(BaseModel):
     percent: float
 
 
+class NetworkMetrics(BaseModel):
+    interface: str | None = None
+    rx_bytes_per_sec: float = 0.0
+    tx_bytes_per_sec: float = 0.0
+    rx_total_bytes: int = 0
+    tx_total_bytes: int = 0
+
+
+class ProcessInfo(BaseModel):
+    pid: int
+    name: str
+    memory_bytes: int
+    memory_percent: float
+
+
 class HostMetrics(BaseModel):
     cpu: CpuMetrics
     memory: MemoryMetrics
     swap: SwapMetrics
     uptime_seconds: int
+    network: NetworkMetrics | None = None
+    top_processes: list[ProcessInfo] = Field(default_factory=list)
+
+
+class RootfsMetrics(BaseModel):
+    mount_point: str = "/"
+    total_bytes: int
+    used_bytes: int
+    free_bytes: int
+    percent: float
+
+
+class DriveTemperature(BaseModel):
+    label: str
+    temperature_c: float
 
 
 class StorageMetrics(BaseModel):
@@ -48,6 +78,8 @@ class StorageMetrics(BaseModel):
     free_bytes: int
     percent: float
     error: str | None = None
+    rootfs: RootfsMetrics | None = None
+    drive_temps: list[DriveTemperature] = Field(default_factory=list)
 
 
 class ContainerInfo(BaseModel):

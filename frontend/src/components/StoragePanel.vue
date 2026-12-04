@@ -73,12 +73,43 @@ const capacityTone = computed(() => {
       </div>
     </div>
 
-    <div class="mt-5 border-t border-[#2B3139] pt-3 text-xs text-[#95A0AF]">
-      <div class="flex flex-wrap items-center justify-between gap-2">
+    <div class="mt-5 space-y-3 border-t border-[#2B3139] pt-3.5 text-xs">
+      <div v-if="storage.rootfs" class="space-y-1.5 rounded-sm border border-[#2B3139] bg-[#14171A] p-3">
+        <div class="flex items-baseline justify-between gap-2">
+          <span class="font-medium text-[#B4BDC9]">Root filesystem (/)</span>
+          <span class="tabular-nums-mono text-[#F2F4F7]">
+            {{ formatBytes(storage.rootfs.free_bytes) }} free
+          </span>
+        </div>
+        <ProgressBar
+          :value="storage.rootfs.percent"
+          label="Host root filesystem usage"
+          :warn-at="80"
+          :crit-at="90"
+          size="sm"
+        />
+        <div class="flex items-baseline justify-between gap-2 text-[#95A0AF]">
+          <span class="tabular-nums-mono">{{ formatBytes(storage.rootfs.used_bytes) }} used</span>
+          <span class="tabular-nums-mono">{{ storage.rootfs.percent.toFixed(1) }}% of {{ formatBytes(storage.rootfs.total_bytes) }}</span>
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[#95A0AF]">
+        <span>Drive thermal</span>
+        <span
+          v-if="storage.drive_temps && storage.drive_temps.length > 0"
+          class="tabular-nums-mono text-[#F2F4F7]"
+        >
+          {{ storage.drive_temps.map((d) => `${d.label}: ${d.temperature_c.toFixed(1)} °C`).join(', ') }}
+        </span>
+        <span v-else class="text-[#95A0AF]">Sensor unavailable</span>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-2 text-[#95A0AF]">
         <span>Container mount</span>
         <span class="tabular-nums-mono text-[#B4BDC9]">{{ storage.mount_point }} (ro)</span>
       </div>
-      <p v-if="storage.mounted === false && storage.total_bytes > 0 && storage.error" class="mt-2 text-[#FBBF24]">
+      <p v-if="storage.mounted === false && storage.total_bytes > 0 && storage.error" class="text-[#FBBF24]">
         {{ storage.error }}
       </p>
     </div>

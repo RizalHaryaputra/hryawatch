@@ -4,6 +4,7 @@ import { computed } from 'vue'
 const props = defineProps({
   values: { type: Array, default: () => [] },
   title: { type: String, default: 'CPU utilization, last 90s' },
+  strokeColor: { type: String, default: '#E5A93B' },
 })
 
 const width = 260
@@ -51,7 +52,7 @@ const latest = computed(() => normalized.value[normalized.value.length - 1].toFi
       <line x1="0" :y1="height / 2" :x2="width" :y2="height / 2" stroke="#252B33" stroke-width="1" />
       <polyline
         fill="none"
-        stroke="#E5A93B"
+        :stroke="strokeColor"
         stroke-width="2"
         stroke-linejoin="round"
         stroke-linecap="round"

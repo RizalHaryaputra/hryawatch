@@ -25,7 +25,7 @@ def create_app(settings: Settings | None = None, start_poller: bool = True) -> F
     cfg = settings or load_settings()
     store = MetricsStore(history_maxlen=30)
     host_collector = HostCollector(cfg.host_proc_path, cfg.host_sys_path)
-    storage_collector = StorageCollector(cfg.nas_mount_path, cfg.nas_host_label)
+    storage_collector = StorageCollector(cfg.nas_mount_path, cfg.nas_host_label, sys_path=cfg.host_sys_path)
     docker_collector = DockerCollector(cfg.docker_base_url)
     alerter = TelegramAlerter(cfg)
     poller = MetricsPoller(
