@@ -18,7 +18,7 @@ const capacityTone = computed(() => {
 <template>
   <section
     aria-labelledby="nas-storage-heading"
-    class="flex flex-col justify-between rounded-md border border-[#2B3139] bg-[#181B1F] p-4 sm:p-5"
+    class="flex flex-col gap-4 rounded-md border border-[#2B3139] bg-[#181B1F] p-4 sm:p-5"
   >
     <div>
       <div class="mb-4 flex items-start justify-between gap-2 border-b border-[#2B3139] pb-3">
@@ -73,7 +73,7 @@ const capacityTone = computed(() => {
       </div>
     </div>
 
-    <div class="mt-5 space-y-3 border-t border-[#2B3139] pt-3.5 text-xs">
+    <div class="space-y-3 border-t border-[#2B3139] pt-3.5 text-xs">
       <div v-if="storage.rootfs" class="space-y-1.5 rounded-sm border border-[#2B3139] bg-[#14171A] p-3">
         <div class="flex items-baseline justify-between gap-2">
           <span class="font-medium text-[#B4BDC9]">Root filesystem (/)</span>
