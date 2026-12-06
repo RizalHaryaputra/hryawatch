@@ -85,12 +85,24 @@ class StorageMetrics(BaseModel):
 class ContainerInfo(BaseModel):
     id: str
     name: str
+    display_name: str | None = None
+    project_name: str | None = None
     image: str
     status: str
+    health: str | None = None
+    restart_count: int = 0
     memory_bytes: int | None = None
     memory_limit_bytes: int | None = None
     uptime_seconds: int | None = None
     started_at: str | None = None
+
+
+class ContainerLogsResponse(BaseModel):
+    id: str
+    name: str
+    display_name: str
+    tail: int
+    lines: list[str]
 
 
 class DockerSummary(BaseModel):

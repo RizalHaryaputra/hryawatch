@@ -65,6 +65,7 @@ def create_app(settings: Settings | None = None, start_poller: bool = True) -> F
     app.state.store = store
     app.state.poller = poller
     app.state.alerter = alerter
+    app.state.docker_collector = docker_collector
 
     app.include_router(auth.router)
     app.include_router(metrics.router)

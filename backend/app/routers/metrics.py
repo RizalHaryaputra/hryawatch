@@ -3,12 +3,13 @@ from __future__ import annotations
 import asyncio
 from collections.abc import AsyncIterator
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 
 from app.auth import require_auth
+from app.collectors.docker_stats import DockerCollector
 from app.config import Settings
-from app.models import HealthResponse, MetricsSnapshot
+from app.models import ContainerLogsResponse, HealthResponse, MetricsSnapshot
 from app.services.poller import MetricsPoller
 from app.state import MetricsStore
 
@@ -70,3 +71,19 @@ async def stream_metrics(request: Request, _user: str = Depends(require_auth)) -
             "X-Accel-Buffering": "no",
         },
     )
+
+
+@router.get("/containers/{container_id}/logs", response_model=ContainerLogsResponse)
+async def get_container_logs(
+    container_id: str,
+    request: Request,
+    tail: int = Query(default=100, ge=10, le=500),
+    _user: str = Depends(require_auth),
+) -> ContainerLogsResponse:
+    collector: DockerCollector = request.app.state.docker_collector
+    try:
+        return await asyncio.to_thread(collector.get_container_logs, container_id, tail)
+    except KeyError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
