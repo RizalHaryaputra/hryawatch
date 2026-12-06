@@ -2,12 +2,16 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+import re
 from typing import Any
 
 import docker
-from docker.errors import DockerException
+from docker.errors import DockerException, NotFound
 
-from app.models import ContainerInfo, DockerMetrics, DockerSummary
+from app.models import ContainerInfo, ContainerLogsResponse, DockerMetrics, DockerSummary
+
+_COOLIFY_TS_RE = re.compile(r"-\d{8}T\d{6}$")
+_COOLIFY_ID_RE = re.compile(r"-[a-z0-9]{20,}$")
 
 
 def parse_docker_timestamp(raw: str | None) -> datetime | None:
@@ -54,6 +58,32 @@ def extract_image_name(container: Any) -> str:
     except Exception:
         pass
     return "unknown"
+
+
+def _strip_coolify_suffix(name: str) -> str:
+    cleaned = _COOLIFY_TS_RE.sub("", name.strip())
+    cleaned = _COOLIFY_ID_RE.sub("", cleaned)
+    return cleaned.strip("-") or name
+
+
+def derive_display_name(raw_name: str, labels: dict[str, Any] | None = None) -> tuple[str, str | None]:
+    """Produce a concise display name from Coolify/Compose labels or by stripping UUID suffixes."""
+    lbl = labels or {}
+    project_name = lbl.get("coolify.projectName") or lbl.get("com.docker.compose.project")
+    if isinstance(project_name, str):
+        project_name = project_name.strip() or None
+    else:
+        project_name = None
+
+    for key in ("coolify.serviceName", "coolify.applicationName", "com.docker.compose.service"):
+        val = lbl.get(key)
+        if isinstance(val, str) and val.strip():
+            candidate = val.strip().split(":", 1)[0]
+            cleaned = _strip_coolify_suffix(candidate)
+            if cleaned:
+                return cleaned, project_name
+
+    return _strip_coolify_suffix(raw_name), project_name
 
 
 class DockerCollector:
@@ -122,7 +152,8 @@ class DockerCollector:
             if is_running:
                 running_count += 1
 
-            state = (getattr(container, "attrs", {}) or {}).get("State") or {}
+            attrs = getattr(container, "attrs", {}) or {}
+            state = attrs.get("State") or {}
             started_raw = state.get("StartedAt")
             started_dt = parse_docker_timestamp(started_raw)
             uptime_seconds = (
@@ -131,13 +162,25 @@ class DockerCollector:
                 else None
             )
 
+            raw_health = (state.get("Health") or {}).get("Status")
+            health = str(raw_health).lower() if isinstance(raw_health, str) and raw_health else None
+            restart_count = int(attrs.get("RestartCount") or 0)
+
+            raw_name = str(container.name).lstrip("/")
+            labels = (attrs.get("Config") or {}).get("Labels") or {}
+            display_name, project_name = derive_display_name(raw_name, labels)
+
             mem_bytes, mem_limit = stats_map.get(container.id, (None, None))
             items.append(
                 ContainerInfo(
                     id=str(container.short_id),
-                    name=str(container.name).lstrip("/"),
+                    name=raw_name,
+                    display_name=display_name,
+                    project_name=project_name,
                     image=extract_image_name(container),
                     status=status,
+                    health=health,
+                    restart_count=restart_count,
                     memory_bytes=mem_bytes,
                     memory_limit_bytes=mem_limit,
                     uptime_seconds=uptime_seconds,
@@ -145,7 +188,12 @@ class DockerCollector:
                 )
             )
 
-        items.sort(key=lambda item: (0 if item.status == "running" else 1, item.name.lower()))
+        items.sort(
+            key=lambda item: (
+                0 if item.status == "running" else 1,
+                (item.display_name or item.name).lower(),
+            )
+        )
         total = len(items)
         return DockerMetrics(
             available=True,
@@ -156,6 +204,33 @@ class DockerCollector:
                 stopped=total - running_count,
             ),
             containers=items,
+        )
+
+    def get_container_logs(self, container_id: str, tail: int = 100) -> ContainerLogsResponse:
+        client = self._get_client()
+        try:
+            container = client.containers.get(container_id)
+            raw_bytes = container.logs(stdout=True, stderr=True, tail=tail, timestamps=True)
+        except NotFound as exc:
+            raise KeyError(f"Container {container_id} not found") from exc
+        except DockerException as exc:
+            self._reset_client()
+            raise RuntimeError(str(exc)) from exc
+
+        text = raw_bytes.decode("utf-8", errors="replace") if isinstance(raw_bytes, (bytes, bytearray)) else str(raw_bytes)
+        lines = text.splitlines()
+
+        attrs = getattr(container, "attrs", {}) or {}
+        raw_name = str(container.name).lstrip("/")
+        labels = (attrs.get("Config") or {}).get("Labels") or {}
+        display_name, _ = derive_display_name(raw_name, labels)
+
+        return ContainerLogsResponse(
+            id=str(container.short_id),
+            name=raw_name,
+            display_name=display_name,
+            tail=tail,
+            lines=lines,
         )
 
     def _reset_client(self) -> None:

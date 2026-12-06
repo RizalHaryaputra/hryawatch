@@ -3,7 +3,12 @@ from __future__ import annotations
 from pathlib import Path
 from unittest.mock import MagicMock
 
-from app.collectors.docker_stats import DockerCollector, compute_memory_bytes, parse_docker_timestamp
+from app.collectors.docker_stats import (
+    DockerCollector,
+    compute_memory_bytes,
+    derive_display_name,
+    parse_docker_timestamp,
+)
 from app.collectors.host import (
     read_cpu_temperature,
     read_host_uptime,
@@ -194,3 +199,50 @@ def test_read_top_processes_returns_sorted_subset() -> None:
     assert 1 <= len(procs) <= 5
     assert all(p.memory_bytes > 0 for p in procs)
     assert procs == sorted(procs, key=lambda p: p.memory_bytes, reverse=True)
+
+
+def test_derive_display_name_strips_coolify_suffix_and_uses_labels() -> None:
+    name1, proj1 = derive_display_name("hryawatch-uo4sxdyxqgzxqpvzes2ex7vy-20261204T115652")
+    assert name1 == "hryawatch"
+    assert proj1 is None
+
+    name2, proj2 = derive_display_name(
+        "rjyp12g7dtlxvr60nhbr9pdc-20261128T080911",
+        {"coolify.applicationName": "omnigallery:main-rjyp12g7dtlxvr60nhbr9pdc", "coolify.projectName": "Web App"},
+    )
+    assert name2 == "omnigallery"
+    assert proj2 == "Web App"
+
+
+def test_docker_collector_extracts_health_and_restart_count() -> None:
+    running = MagicMock()
+    running.id = "333333333333"
+    running.short_id = "3333333333"
+    running.name = "hryawatch-uo4sxdyxqgzxqpvzes2ex7vy-20261204T115652"
+    running.status = "running"
+    running.attrs = {
+        "RestartCount": 2,
+        "Config": {"Image": "hryawatch:latest", "Labels": {"coolify.projectName": "Monitoring"}},
+        "State": {"StartedAt": "2026-12-04T10:00:00Z", "Health": {"Status": "healthy"}},
+    }
+    running.stats.return_value = {"memory_stats": {"usage": 50_000_000, "limit": 128_000_000}}
+    running.logs.return_value = b"2026-12-04T10:00:01Z INFO started\n2026-12-04T10:00:02Z INFO ready\n"
+
+    fake_client = MagicMock()
+    fake_client.containers.list.return_value = [running]
+    fake_client.containers.get.return_value = running
+
+    collector = DockerCollector("unix:///var/run/docker.sock")
+    collector._client = fake_client
+    try:
+        metrics = collector.collect()
+        logs = collector.get_container_logs("3333333333", tail=100)
+    finally:
+        collector.close()
+
+    c = metrics.containers[0]
+    assert c.display_name == "hryawatch"
+    assert c.project_name == "Monitoring"
+    assert c.health == "healthy"
+    assert c.restart_count == 2
+    assert logs.lines == ["2026-12-04T10:00:01Z INFO started", "2026-12-04T10:00:02Z INFO ready"]
